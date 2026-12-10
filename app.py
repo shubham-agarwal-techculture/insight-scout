@@ -12,7 +12,7 @@ from pathlib import Path
 
 import httpx
 from dotenv import load_dotenv
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Query
 from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
@@ -25,7 +25,7 @@ from history_store import (
     save_run,
 )
 from image_gen import GENERATED_DIR_NAME, generate_insight_image, image_provider
-from scout import iter_scout_events
+from scout import iter_scout_events, normalize_subjects
 
 load_dotenv()
 
@@ -131,13 +131,17 @@ def create_insight_image(body: ImageRequest) -> dict[str, str]:
 
 
 @app.get("/api/scout/stream")
-def scout_stream() -> StreamingResponse:
+def scout_stream(
+    topic: list[str] = Query(default=[]),
+) -> StreamingResponse:
     api_key = os.environ.get("CURSOR_API_KEY", "").strip()
     if not api_key:
         raise HTTPException(
             status_code=503,
             detail="CURSOR_API_KEY is not set. Add it to .env or the environment.",
         )
+
+    subjects = normalize_subjects(topic)
 
     if not _run_lock.acquire(blocking=False):
         raise HTTPException(
@@ -157,6 +161,7 @@ def scout_stream() -> StreamingResponse:
                 api_key=api_key,
                 cwd=str(ROOT),
                 previous_insights=previous or None,
+                subjects=subjects or None,
             ):
                 if event.get("type") == "text":
                     markdown_buffer += event.get("text", "")
@@ -169,11 +174,13 @@ def scout_stream() -> StreamingResponse:
                             markdown=markdown_buffer,
                             agent_id=agent_id,
                             run_id=run_id or event.get("run_id", ""),
+                            subjects=subjects,
                         )
                         event = {
                             **event,
                             "history_id": saved["id"],
                             "prior_insights_skipped": len(previous),
+                            "subjects": subjects,
                         }
                     except ValueError:
                         pass

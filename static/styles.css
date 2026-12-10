@@ -417,6 +417,117 @@ body {
   color: var(--ink-faint);
 }
 
+.topic-section .rail-heading {
+  margin-bottom: 0.3rem;
+}
+
+.topic-hint {
+  margin: 0 0 0.45rem;
+  font-size: 0.6875rem;
+  line-height: 1.45;
+  color: var(--ink-muted);
+}
+
+.topic-field {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem;
+  min-height: 2.4rem;
+  padding: 0.4rem 0.45rem;
+  background: var(--parchment);
+  border: var(--frame);
+  cursor: text;
+  transition: border-color 0.2s, box-shadow 0.2s;
+}
+
+.topic-field:focus-within {
+  border-color: rgba(176, 141, 58, 0.75);
+  box-shadow: 0 0 0 2px rgba(176, 141, 58, 0.18);
+}
+
+.topic-field.has-topics {
+  border-color: rgba(47, 70, 51, 0.35);
+}
+
+.topic-field.is-locked {
+  cursor: default;
+  opacity: 0.72;
+  background: rgba(243, 235, 220, 0.7);
+}
+
+.topic-chips {
+  display: contents;
+}
+
+.topic-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  max-width: 100%;
+  padding: 0.2rem 0.35rem 0.2rem 0.45rem;
+  background: rgba(47, 70, 51, 0.1);
+  border: 1px solid rgba(47, 70, 51, 0.28);
+  color: var(--forest);
+  font-size: 0.6875rem;
+  line-height: 1.3;
+}
+
+.topic-chip-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.topic-chip-remove {
+  flex-shrink: 0;
+  width: 1.1rem;
+  height: 1.1rem;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ink-muted);
+  font-size: 0.875rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.topic-chip-remove:hover:not(:disabled) {
+  color: var(--accent);
+}
+
+.topic-chip-remove:disabled {
+  cursor: default;
+  opacity: 0.4;
+}
+
+.topic-input {
+  flex: 1 1 5.5rem;
+  min-width: 5rem;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font-family: var(--font-ui);
+  font-size: 0.75rem;
+  line-height: 1.4;
+  outline: none;
+}
+
+.topic-input::placeholder {
+  color: var(--ink-faint);
+}
+
+.topic-input:disabled {
+  cursor: default;
+}
+
+.topic-status {
+  margin: 0.4rem 0 0;
+  font-size: 0.6875rem;
+  line-height: 1.4;
+  color: var(--ink-faint);
+}
+
 .insight-track {
   list-style: none;
   margin: 0;
@@ -1046,6 +1157,13 @@ body {
   font-size: 1.05rem;
   font-weight: 700;
   color: var(--ink);
+}
+
+.archive-subjects {
+  margin: 0.35rem 0 0;
+  font-size: 0.75rem;
+  line-height: 1.4;
+  color: var(--forest);
 }
 
 .archive-topics {

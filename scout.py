@@ -88,36 +88,92 @@ Insight 1.
 
 PROMPT = BASE_PROMPT
 
+MAX_SUBJECTS = 8
+MAX_SUBJECT_LEN = 120
+
+
+def normalize_subjects(subjects: list[str] | None) -> list[str]:
+    """Dedupe and trim subject strings for the scout prompt."""
+    if not subjects:
+        return []
+    cleaned: list[str] = []
+    seen: set[str] = set()
+    for raw in subjects:
+        text = " ".join((raw or "").split()).strip()
+        if not text:
+            continue
+        if len(text) > MAX_SUBJECT_LEN:
+            text = text[:MAX_SUBJECT_LEN].rstrip()
+        key = text.casefold()
+        if key in seen:
+            continue
+        seen.add(key)
+        cleaned.append(text)
+        if len(cleaned) >= MAX_SUBJECTS:
+            break
+    return cleaned
+
 
 def build_prompt(
     previous_insights: list[dict[str, str]] | None = None,
+    subjects: list[str] | None = None,
 ) -> str:
-    """Build the scout prompt, optionally excluding past discoveries."""
-    if not previous_insights:
-        return BASE_PROMPT
+    """Build the scout prompt, optionally focusing subjects and excluding past discoveries."""
+    parts = [BASE_PROMPT]
+    focus = normalize_subjects(subjects)
 
-    lines = [
-        "",
-        "## Previously delivered insights (DO NOT repeat)",
-        "These insights were already produced in earlier scout runs. You MUST",
-        "find entirely different topics, mechanisms, technologies, and sources.",
-        "Do not rephrase, lightly vary, or revisit the same underlying fact.",
-        "Cross-reference this list before finalizing each insight and discard",
-        "anything that overlaps in topic or core claim.",
-        "",
-    ]
-    for idx, item in enumerate(previous_insights, start=1):
-        title = (item.get("title") or "").strip()
-        takeaway = (item.get("takeaway") or "").strip()
-        if not title:
-            continue
-        line = f"{idx}. **{title}**"
-        if takeaway:
-            line += f" — {takeaway}"
-        lines.append(line)
+    if focus:
+        lines = [
+            "",
+            "## Focus subjects (non-negotiable)",
+            "The user asked you to scout ideas specifically about these",
+            "subject(s) / topic(s):",
+            "",
+        ]
+        for idx, subject in enumerate(focus, start=1):
+            lines.append(f"{idx}. **{subject}**")
+        lines.extend(
+            [
+                "",
+                "Rules for focused scouting:",
+                "- Every insight MUST clearly relate to at least one listed subject.",
+                "- When multiple subjects are listed, cover them fairly across the",
+                "  five insights — do not ignore any subject unless research finds",
+                "  nothing dual-sourced and astonishing for it.",
+                "- Stay inside the astonishing / dual-source / plain-writing rules",
+                "  above. Prefer surprising technical angles within the subject,",
+                "  not generic overviews.",
+                "- If a subject is broad, narrow to a concrete emerging mechanism,",
+                "  result, or architectural twist inside it.",
+                "",
+            ]
+        )
+        parts.append("\n".join(lines))
 
-    lines.append("")
-    return BASE_PROMPT + "\n".join(lines)
+    if previous_insights:
+        lines = [
+            "",
+            "## Previously delivered insights (DO NOT repeat)",
+            "These insights were already produced in earlier scout runs. You MUST",
+            "find entirely different topics, mechanisms, technologies, and sources.",
+            "Do not rephrase, lightly vary, or revisit the same underlying fact.",
+            "Cross-reference this list before finalizing each insight and discard",
+            "anything that overlaps in topic or core claim.",
+            "",
+        ]
+        for idx, item in enumerate(previous_insights, start=1):
+            title = (item.get("title") or "").strip()
+            takeaway = (item.get("takeaway") or "").strip()
+            if not title:
+                continue
+            line = f"{idx}. **{title}**"
+            if takeaway:
+                line += f" — {takeaway}"
+            lines.append(line)
+        lines.append("")
+        parts.append("\n".join(lines))
+
+    return "\n".join(parts).strip()
 
 
 def iter_scout_events(
@@ -125,16 +181,24 @@ def iter_scout_events(
     api_key: str,
     cwd: str | None = None,
     previous_insights: list[dict[str, str]] | None = None,
+    subjects: list[str] | None = None,
 ) -> Iterator[dict[str, Any]]:
     """Yield JSON-serializable events while a scout run executes."""
     workspace = cwd or os.getcwd()
-    prompt = build_prompt(previous_insights)
+    focus = normalize_subjects(subjects)
+    prompt = build_prompt(previous_insights, subjects=focus)
     prior_count = len(previous_insights or [])
+    detail_bits = ["Launching local agent"]
+    if focus:
+        detail_bits.append(f"focus: {', '.join(focus)}")
     if prior_count:
-        detail = f"Launching local agent · avoiding {prior_count} past insights"
-    else:
-        detail = "Launching local agent"
-    yield {"type": "phase", "phase": "starting", "detail": detail}
+        detail_bits.append(f"avoiding {prior_count} past insights")
+    yield {
+        "type": "phase",
+        "phase": "starting",
+        "detail": " · ".join(detail_bits),
+        "subjects": focus,
+    }
 
     try:
         with Agent.create(

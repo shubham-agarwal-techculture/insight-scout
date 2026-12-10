@@ -21,11 +21,20 @@ const statusChip = document.getElementById("statusChip");
 const statusChipLabel = document.getElementById("statusChipLabel");
 const pageTitle = document.getElementById("pageTitle");
 const pageSubtitle = document.getElementById("pageSubtitle");
+const topicField = document.getElementById("topicField");
+const topicChips = document.getElementById("topicChips");
+const topicInput = document.getElementById("topicInput");
+const topicStatus = document.getElementById("topicStatus");
 const btnSpinner = scoutBtn?.querySelector(".btn-spinner");
+
+const MAX_TOPICS = 8;
+const MAX_TOPIC_LEN = 120;
 
 let buffer = "";
 let activeView = "live";
 let historyRuns = [];
+let selectedTopics = [];
+let topicsLocked = false;
 const toolRows = new Map();
 const generatedImages = new Map(); // insight n -> url
 const generatingImages = new Set();
@@ -551,6 +560,83 @@ function handleEvent(event) {
   }
 }
 
+function normalizeTopic(raw) {
+  return String(raw || "")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, MAX_TOPIC_LEN);
+}
+
+function renderTopicChips() {
+  if (!topicChips || !topicStatus) return;
+  topicChips.innerHTML = "";
+  for (const topic of selectedTopics) {
+    const chip = document.createElement("span");
+    chip.className = "topic-chip";
+    chip.innerHTML = `
+      <span class="topic-chip-label">${escapeHtml(topic)}</span>
+      <button type="button" class="topic-chip-remove" aria-label="Remove ${escapeHtml(topic)}">×</button>
+    `;
+    const removeBtn = chip.querySelector(".topic-chip-remove");
+    removeBtn.disabled = topicsLocked;
+    removeBtn.addEventListener("click", () => {
+      if (topicsLocked) return;
+      selectedTopics = selectedTopics.filter((t) => t !== topic);
+      renderTopicChips();
+    });
+    topicChips.appendChild(chip);
+  }
+
+  if (selectedTopics.length === 0) {
+    topicStatus.textContent = "Open scout — any emerging tech";
+  } else if (selectedTopics.length === 1) {
+    topicStatus.textContent = `Focused on 1 subject`;
+  } else {
+    topicStatus.textContent = `Focused on ${selectedTopics.length} subjects`;
+  }
+
+  if (topicField) {
+    topicField.classList.toggle("is-locked", topicsLocked);
+    topicField.classList.toggle("has-topics", selectedTopics.length > 0);
+  }
+  if (topicInput) {
+    topicInput.disabled = topicsLocked || selectedTopics.length >= MAX_TOPICS;
+    topicInput.placeholder =
+      selectedTopics.length >= MAX_TOPICS
+        ? `Maximum ${MAX_TOPICS} topics`
+        : "Type a topic, press Enter";
+  }
+}
+
+function addTopic(raw) {
+  if (topicsLocked) return false;
+  const topic = normalizeTopic(raw);
+  if (!topic) return false;
+  if (selectedTopics.length >= MAX_TOPICS) return false;
+  const exists = selectedTopics.some((t) => t.toLowerCase() === topic.toLowerCase());
+  if (exists) return false;
+  selectedTopics.push(topic);
+  renderTopicChips();
+  return true;
+}
+
+function commitTopicInput() {
+  if (!topicInput) return;
+  const raw = topicInput.value;
+  if (!raw.trim()) return;
+  const parts = raw.split(/[,;]+/);
+  let added = false;
+  for (const part of parts) {
+    if (addTopic(part)) added = true;
+  }
+  if (added) topicInput.value = "";
+}
+
+function setTopicsLocked(locked) {
+  topicsLocked = locked;
+  renderTopicChips();
+}
+
 function finishRun(ok) {
   scoutBtn.disabled = false;
   scoutBtn.classList.remove("running");
@@ -560,20 +646,40 @@ function finishRun(ok) {
     : "Try again";
   if (ok) phaseLabel.textContent = "Edition complete";
   if (ok) setStatusChip("done");
+  setTopicsLocked(false);
 }
 
 async function startScout() {
+  commitTopicInput();
+  const topics = [...selectedTopics];
   resetUi();
+  setTopicsLocked(true);
   scoutBtn.disabled = true;
   scoutBtn.classList.add("running");
   if (btnSpinner) btnSpinner.hidden = false;
   scoutBtn.querySelector(".cta-label").textContent = "Scouting…";
   phaseLabel.textContent = "Research in progress";
-  setPhase("starting");
+  setPhase(
+    "starting",
+    topics.length
+      ? `Focusing on ${topics.join(", ")}`
+      : undefined
+  );
+  if (topics.length) {
+    pushActivity(`topics · ${topics.join(" · ")}`);
+  }
+
+  const params = new URLSearchParams();
+  for (const topic of topics) {
+    params.append("topic", topic);
+  }
+  const streamUrl = params.toString()
+    ? `/api/scout/stream?${params.toString()}`
+    : "/api/scout/stream";
 
   let response;
   try {
-    response = await fetch("/api/scout/stream");
+    response = await fetch(streamUrl);
   } catch {
     showError("Could not reach the scout server.");
     finishRun(false);
@@ -636,6 +742,29 @@ scoutBtn.addEventListener("click", () => {
   }
   startScout();
 });
+
+if (topicInput) {
+  topicInput.addEventListener("keydown", (event) => {
+    if (event.key === "Enter" || event.key === ",") {
+      event.preventDefault();
+      commitTopicInput();
+      return;
+    }
+    if (event.key === "Backspace" && !topicInput.value && selectedTopics.length) {
+      selectedTopics.pop();
+      renderTopicChips();
+    }
+  });
+  topicInput.addEventListener("blur", () => {
+    commitTopicInput();
+  });
+}
+
+if (topicField) {
+  topicField.addEventListener("click", () => {
+    if (!topicsLocked) topicInput?.focus();
+  });
+}
 
 function switchView(view) {
   activeView = view;
@@ -700,6 +829,10 @@ function renderHistoryList() {
 
   for (const run of historyRuns) {
     const li = document.createElement("li");
+    const subjects = (run.subjects || []).filter(Boolean);
+    const subjectLine = subjects.length
+      ? `<p class="archive-subjects">Focus: ${escapeHtml(subjects.join(" · "))}</p>`
+      : "";
     const topics = (run.titles || [])
       .slice(0, 3)
       .map((t) => `<li>${escapeHtml(t)}</li>`)
@@ -710,6 +843,7 @@ function renderHistoryList() {
       <div class="archive-entry">
         <p class="archive-date">${escapeHtml(formatRunDate(run.created_at))}</p>
         <p class="archive-meta">${count} insight${count === 1 ? "" : "s"}</p>
+        ${subjectLine}
         ${topics ? `<ul class="archive-topics">${topics}</ul>` : ""}
       </div>
       <button type="button" class="btn-text">Read edition</button>
@@ -728,7 +862,9 @@ async function openHistoryRun(runId) {
     historyListWrap.hidden = true;
     historyEmpty.hidden = true;
     historyDetail.hidden = false;
-    historyDetailMeta.textContent = `${formatRunDate(run.created_at)} · ${(run.insights || []).length} insights`;
+    const subjects = (run.subjects || []).filter(Boolean);
+    const subjectBit = subjects.length ? ` · focus: ${subjects.join(", ")}` : "";
+    historyDetailMeta.textContent = `${formatRunDate(run.created_at)} · ${(run.insights || []).length} insights${subjectBit}`;
     historyInsights.innerHTML = "";
     for (const item of run.insights || []) {
       historyInsights.appendChild(buildInsightCard(item, { complete: true, isLive: false }));
@@ -763,4 +899,5 @@ fetch("/api/health")
   .catch(() => {});
 
 loadHistory();
+renderTopicChips();
 setStatusChip("idle");

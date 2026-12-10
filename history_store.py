@@ -90,17 +90,21 @@ def save_run(
     markdown: str,
     agent_id: str = "",
     run_id: str = "",
+    subjects: list[str] | None = None,
 ) -> dict[str, Any]:
     """Persist a completed scout run and return the saved record."""
     insights = parse_insights(markdown)
     if not insights:
         raise ValueError("No insights found in markdown — run not saved.")
 
+    focus = [s.strip() for s in (subjects or []) if isinstance(s, str) and s.strip()]
+
     record: dict[str, Any] = {
         "id": str(uuid.uuid4()),
         "created_at": datetime.now(timezone.utc).isoformat(),
         "agent_id": agent_id,
         "run_id": run_id,
+        "subjects": focus,
         "markdown": markdown,
         "insights": insights,
     }
@@ -127,6 +131,7 @@ def list_runs() -> list[dict[str, Any]]:
                 "agent_id": run.get("agent_id", ""),
                 "run_id": run.get("run_id", ""),
                 "insight_count": len(insights),
+                "subjects": list(run.get("subjects") or []),
                 "titles": [i.get("title", "") for i in insights[:5]],
             }
         )

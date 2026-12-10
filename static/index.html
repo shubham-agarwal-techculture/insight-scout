@@ -58,6 +58,31 @@
               </p>
             </div>
 
+            <div class="rail-section topic-section">
+              <h2 class="rail-heading">Topics / subjects</h2>
+              <p class="topic-hint">
+                Optional. Add one or many — leave empty for open scouting.
+              </p>
+              <div
+                id="topicField"
+                class="topic-field"
+                role="group"
+                aria-label="Topic or subject selector"
+              >
+                <div id="topicChips" class="topic-chips" aria-live="polite"></div>
+                <input
+                  id="topicInput"
+                  class="topic-input"
+                  type="text"
+                  maxlength="120"
+                  placeholder="Type a topic, press Enter"
+                  autocomplete="off"
+                  spellcheck="false"
+                />
+              </div>
+              <p id="topicStatus" class="topic-status">Open scout — any emerging tech</p>
+            </div>
+
             <div class="rail-section">
               <h2 class="rail-heading">In this edition</h2>
               <ol id="insightTrack" class="insight-track" aria-label="Insight tracker">
@@ -113,8 +138,8 @@
               <p class="empty-kicker">Edition awaiting</p>
               <h2 class="empty-title">Five discoveries,<br />one click away</h2>
               <p class="empty-body">
-                Begin a scout and verified insights stream in — each one a deep dive with
-                sources, context, and visuals.
+                Add topics in the left rail if you want a focused scout, or leave them blank
+                and begin — verified insights stream in with sources, context, and visuals.
               </p>
             </div>
             <div id="insights" class="insights" hidden></div>
